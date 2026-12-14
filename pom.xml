@@ -181,7 +181,7 @@
     <dependency>
       <groupId>org.kohsuke.stapler</groupId>
       <artifactId>stapler-groovy</artifactId>
-      <version>2061.v3949245133a_f</version>
+      <version>2133.vd6511db_61f26</version>
       <exclusions>
         <exclusion>
           <groupId>jakarta.annotation</groupId>
