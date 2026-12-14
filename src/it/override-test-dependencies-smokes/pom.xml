@@ -36,7 +36,7 @@
     <dependency>
       <groupId>org.jenkins-ci.plugins.workflow</groupId>
       <artifactId>workflow-cps</artifactId>
-      <version>2.30</version>
+      <version>4407.v05c0cb_8fb_827</version>
       <scope>test</scope>
       <exclusions>
         <exclusion>
