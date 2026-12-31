@@ -41,7 +41,6 @@
       <And>
         <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
         <Or>
-          <Class name="org.jenkinsci.maven.plugins.hpi.AbstractHpiMojo"/>
           <Class name="org.jenkinsci.maven.plugins.hpi.AbstractJenkinsManifestMojo"/>
           <Class name="org.jenkinsci.maven.plugins.hpi.TagLibInterfaceGeneratorMojo"/>
         </Or>

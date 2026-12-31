@@ -51,7 +51,6 @@ import org.apache.maven.project.DefaultDependencyResolutionRequest;
 import org.apache.maven.project.DependencyResolutionException;
 import org.apache.maven.project.DependencyResolutionRequest;
 import org.apache.maven.project.DependencyResolutionResult;
-import org.apache.maven.project.MavenProject;
 import org.apache.maven.project.ProjectDependenciesResolver;
 import org.apache.maven.shared.filtering.MavenFilteringException;
 import org.apache.maven.shared.filtering.MavenResourcesExecution;
@@ -192,20 +191,6 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
     private String warSourceExcludes;
 
     /**
-     * The comma separated list of tokens to include when doing
-     * a war overlay.
-     */
-    @Parameter(defaultValue = "**")
-    private String dependentWarIncludes;
-
-    /**
-     * The comma separated list of tokens to exclude when doing
-     * a way overlay.
-     */
-    @Parameter
-    private String dependentWarExcludes;
-
-    /**
      * [ws|tab|CR|LF]+ separated list of package prefixes that your plugin doesn't want to see
      * from the core.
      *
@@ -314,33 +299,7 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
         return StringUtils.split(Objects.toString(warSourceIncludes), ",");
     }
 
-    /**
-     * Returns a string array of the excludes to be used
-     * when adding dependent wars as an overlay onto this war.
-     *
-     * @return an array of tokens to exclude
-     */
-    protected String[] getDependentWarExcludes() {
-        String[] excludes;
-        if (StringUtils.isNotEmpty(dependentWarExcludes)) {
-            excludes = StringUtils.split(dependentWarExcludes, ",");
-        } else {
-            excludes = EMPTY_STRING_ARRAY;
-        }
-        return excludes;
-    }
-
-    /**
-     * Returns a string array of the includes to be used
-     * when adding dependent wars as an overlay onto this war.
-     *
-     * @return an array of tokens to include
-     */
-    protected String[] getDependentWarIncludes() {
-        return StringUtils.split(Objects.toString(dependentWarIncludes), ",");
-    }
-
-    public void buildExplodedWebapp(File webappDirectory, File jarFile) throws MojoExecutionException {
+    protected void copyWebappResources(File webappDirectory) throws MojoExecutionException {
         getLog().info("Exploding webapp...");
 
         try {
@@ -376,10 +335,6 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
                 String xmlFileName = containerConfigXML.getName();
                 FileUtils.copyFileIfModified(containerConfigXML, new File(metainfDir, xmlFileName));
             }
-
-            buildWebapp(project, webappDirectory);
-
-            FileUtils.copyFileIfModified(jarFile, new File(getWebappDirectory(), "WEB-INF/lib/" + jarFile.getName()));
         } catch (IOException e) {
             throw new MojoExecutionException("Could not explode webapp...", e);
         } catch (MavenFilteringException e) {
@@ -461,15 +416,9 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
     }
 
     /**
-     * Builds the webapp for the specified project.
-     * <p>
-     * Classes, libraries and tld files are copied to
-     * the {@code webappDirectory} during this phase.
-     *
-     * @param project         the maven project
-     * @throws java.io.IOException if an error occurred while building the webapp
+     * Copies libraries and TLDs into the webapp and returns the unpacked WARs to overlay.
      */
-    public void buildWebapp(MavenProject project, File webappDirectory) throws MojoExecutionException, IOException {
+    protected List<File> bundleDependencies(File webappDirectory) throws MojoExecutionException, IOException {
         getLog().info("Assembling webapp " + project.getArtifactId() + " in " + webappDirectory);
 
         File libDirectory = new File(webappDirectory, WEB_INF + "/lib");
@@ -588,14 +537,7 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
             }
         }
 
-        if (!dependentWarDirectories.isEmpty()) {
-            getLog().info("Overlaying " + dependentWarDirectories.size() + " war(s).");
-
-            // overlay dependent wars
-            for (File dependentWarDirectory : dependentWarDirectories) {
-                copyDependentWarContents(dependentWarDirectory, webappDirectory);
-            }
-        }
+        return dependentWarDirectories;
     }
 
     /**
@@ -669,51 +611,6 @@ public abstract class AbstractHpiMojo extends AbstractJenkinsMojo {
             unArchiver.extract();
         } catch (ArchiverException e) {
             throw new MojoExecutionException("Error unpacking file: " + file + "to: " + location, e);
-        }
-    }
-
-    /**
-     * Recursively copies contents of {@code srcDir} into {@code targetDir}.
-     * This will not overwrite any existing files.
-     *
-     * @param srcDir    Directory containing unpacked dependent war contents
-     * @param targetDir Directory to overlay srcDir into
-     */
-    private void copyDependentWarContents(File srcDir, File targetDir) throws MojoExecutionException {
-        DirectoryScanner scanner = new DirectoryScanner();
-        scanner.setBasedir(srcDir);
-        scanner.setExcludes(getDependentWarExcludes());
-        scanner.addDefaultExcludes();
-
-        scanner.setIncludes(getDependentWarIncludes());
-
-        scanner.scan();
-
-        for (String dir : scanner.getIncludedDirectories()) {
-            File includeDir = new File(targetDir, dir);
-            try {
-                Files.createDirectories(includeDir.toPath());
-            } catch (IOException e) {
-                throw new MojoExecutionException("Failed to create directories for '" + includeDir + "'", e);
-            }
-        }
-
-        for (String file : scanner.getIncludedFiles()) {
-            File targetFile = new File(targetDir, file);
-
-            // Do not overwrite existing files.
-            if (!Files.exists(targetFile.toPath())) {
-                try {
-                    Files.createDirectories(targetFile.toPath().getParent());
-                } catch (IOException e) {
-                    throw new MojoExecutionException("Failed to create parent directories for '" + targetFile + "'", e);
-                }
-                try {
-                    FileUtils.copyFileIfModified(new File(srcDir, file), targetFile);
-                } catch (IOException e) {
-                    throw new MojoExecutionException("Error copying file '" + file + "' to '" + targetFile + "'", e);
-                }
-            }
         }
     }
 
