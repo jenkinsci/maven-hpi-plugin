@@ -18,6 +18,8 @@ package org.jenkinsci.maven.plugins.hpi;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.util.List;
 import java.util.Objects;
 import org.apache.maven.archiver.MavenArchiveConfiguration;
 import org.apache.maven.archiver.MavenArchiver;
@@ -35,6 +37,9 @@ import org.codehaus.plexus.archiver.ArchiverException;
 import org.codehaus.plexus.archiver.jar.JarArchiver;
 import org.codehaus.plexus.archiver.jar.Manifest;
 import org.codehaus.plexus.archiver.jar.ManifestException;
+import org.codehaus.plexus.util.DirectoryScanner;
+import org.codehaus.plexus.util.FileUtils;
+import org.codehaus.plexus.util.StringUtils;
 
 /**
  * Build a war/webapp.
@@ -61,6 +66,18 @@ public class HpiMojo extends AbstractJenkinsManifestMojo {
      */
     @Parameter(defaultValue = "")
     private String jarClassifier;
+
+    /**
+     * Comma-separated patterns to include when overlaying dependent WARs.
+     */
+    @Parameter(defaultValue = "**")
+    private String dependentWarIncludes;
+
+    /**
+     * Comma-separated patterns to exclude when overlaying dependent WARs.
+     */
+    @Parameter
+    private String dependentWarExcludes;
 
     /**
      * Used to create .jar archive.
@@ -175,5 +192,59 @@ public class HpiMojo extends AbstractJenkinsManifestMojo {
         // create archive
         archiver.createArchive(session, project, archive);
         project.getArtifact().setFile(hpiFile);
+    }
+
+    private void buildExplodedWebapp(File webappDirectory, File jarFile) throws MojoExecutionException, IOException {
+        copyWebappResources(webappDirectory);
+        List<File> dependentWarDirectories = bundleDependencies(webappDirectory);
+        if (!dependentWarDirectories.isEmpty()) {
+            getLog().info("Overlaying " + dependentWarDirectories.size() + " war(s).");
+
+            for (File dependentWarDirectory : dependentWarDirectories) {
+                copyDependentWarContents(dependentWarDirectory, webappDirectory);
+            }
+        }
+
+        FileUtils.copyFileIfModified(jarFile, new File(webappDirectory, "WEB-INF/lib/" + jarFile.getName()));
+    }
+
+    /**
+     * Recursively copies contents of {@code srcDir} into {@code targetDir}.
+     * This will not overwrite any existing files.
+     *
+     * @param srcDir    Directory containing unpacked dependent war contents
+     * @param targetDir Directory to overlay srcDir into
+     */
+    private void copyDependentWarContents(File srcDir, File targetDir) throws MojoExecutionException {
+        DirectoryScanner scanner = new DirectoryScanner();
+        scanner.setBasedir(srcDir);
+        if (StringUtils.isNotEmpty(dependentWarExcludes)) {
+            scanner.setExcludes(StringUtils.split(dependentWarExcludes, ","));
+        }
+        scanner.addDefaultExcludes();
+        scanner.setIncludes(StringUtils.split(dependentWarIncludes, ","));
+        scanner.scan();
+
+        for (String dir : scanner.getIncludedDirectories()) {
+            File includeDir = new File(targetDir, dir);
+            try {
+                Files.createDirectories(includeDir.toPath());
+            } catch (IOException e) {
+                throw new MojoExecutionException("Failed to create directories for '" + includeDir + "'", e);
+            }
+        }
+
+        for (String file : scanner.getIncludedFiles()) {
+            File targetFile = new File(targetDir, file);
+
+            // Do not overwrite existing files.
+            if (!Files.exists(targetFile.toPath())) {
+                try {
+                    FileUtils.copyFileIfModified(new File(srcDir, file), targetFile);
+                } catch (IOException e) {
+                    throw new MojoExecutionException("Error copying file '" + file + "' to '" + targetFile + "'", e);
+                }
+            }
+        }
     }
 }
